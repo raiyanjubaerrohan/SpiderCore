@@ -1,7 +1,12 @@
+"""this modules provides all the essential stuffs
+about errors and managing them"""
+
 from utils import isGreaterThanOrEqualsToStart, isSmallerThanEnd
 
 
 class Span:
+    "a class for storing a error's or warning's position"
+
     def __init__(
         self,
         start: tuple[int, int] = (0, 0),
@@ -9,6 +14,9 @@ class Span:
     ):
         self.start = start
         self.end = end
+
+    def __repr__(self):
+        return f"(start:{self.start}, end:{self.end})"
 
     def __add__(self, other):
         if isinstance(other, Span):
@@ -29,7 +37,9 @@ class Span:
         return True
 
 
-class Diagnostics:
+class Diagnostic:
+    """a class that contains all the info about an
+    error or a warning"""
 
     def __init__(
         self,
@@ -53,7 +63,7 @@ class Diagnostics:
 
     def __eq__(self, other):
 
-        if (isinstance(other, Diagnostics)
+        if (isinstance(other, Diagnostic)
             and self.msg == other.msg
             and self.rule == other.rule
                 and self.span == other.span):
@@ -63,7 +73,7 @@ class Diagnostics:
 
     def __ne__(self, other):
 
-        if (not isinstance(other, Diagnostics)
+        if (not isinstance(other, Diagnostic)
             or self.msg != other.msg
             or self.rule != other.rule
                 or self.span != other.span):
@@ -76,12 +86,14 @@ class Diagnostics:
 
 
 class DiagContext:
+    "a class for managing multiple Diagnostic."
 
     def __init__(self, src):
         self.seen = []
         self.src = src.split('\n')[:-1]
 
-    def emit(self, diag: Diagnostics):
+    def emit(self, diag: Diagnostic):
+        "appends an unique Diagnostic"
 
         for s in self.seen:
             if s == diag:
@@ -90,6 +102,7 @@ class DiagContext:
         self.seen.append(diag)
 
     def render(self):
+        "renders all the unique errors and warnings"
 
         for s in self.seen:
             end_len = len(str(s.span.end[0]+1))
@@ -103,11 +116,14 @@ class DiagContext:
             print('\n')
 
     def has_error(self):
+        "checks if there is any errors or not"
+
         # this means we are filtering the errors and counting them
         return len([n for n in self.seen if n.is_error()]) > 0
 
 
 def render_text(src, diag, end_len):
+    "a helper method for rendering errors and warning"
 
     for row in range(diag.span.start[0], diag.span.end[0]+1):
         # the snippet of source code

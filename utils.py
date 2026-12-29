@@ -1,3 +1,5 @@
+"""provides all the utilities"""
+
 T_ADD = "ADD"
 T_SUB = "SUB"
 T_MUL = "MUL"
@@ -58,6 +60,8 @@ keywords = (
 
 
 def isSmallerThanEnd(cur, end):
+    """it checks if the current position is smaller than
+    the end or not"""
     # if the line number is greater then everything is greater
     if cur[0] > end[0]:
         return False
@@ -71,6 +75,8 @@ def isSmallerThanEnd(cur, end):
 
 
 def isGreaterThanOrEqualsToStart(cur, start):
+    """it checks if the current position is greater than or
+    equals to the start or not"""
     # if line number is smaller then everything is smaller
     if cur[0] < start[0]:
         return False
@@ -83,6 +89,7 @@ def isGreaterThanOrEqualsToStart(cur, start):
 
 
 def get_generator():
+    """returns a generator object for naming strings"""
     n = 0
     while n < 10_000_000:
         yield "stringno"+str(n)
@@ -95,10 +102,14 @@ names = get_generator()
 
 
 def name_generator():
+    """generates names"""
+
     return next(names)
 
 
 class Context:
+    """A context"""
+
     def __init__(self, builder, module):
 
         self.builder = builder
@@ -113,6 +124,8 @@ class Context:
         # will be added later on
 
     def add_func_entry(self, name, ptr, ret_type, params_type, var_arg):
+        """adds a llvm function entry for the function_ptr"""
+
         self.function_ptr[name] = {
             "value": ptr,
             "type": {
@@ -127,6 +140,9 @@ class Context:
 
 
 class Symbol:
+    """a class build for referencing and it gives us
+    info about a symbol"""
+
     def __init__(self, name, sp_type):
         self.name = name
         self.sp_type = sp_type
@@ -145,11 +161,15 @@ class Symbol:
 
 
 class CodegenError(Exception):
+    """a custom error class"""
+
     def __init__(self, msg):
         super().__init__(msg)
 
 
 class Container:
+    """just for cheking reasons"""
+
     def __init__(self, *vargs):
         self.args = vargs
 

@@ -30,7 +30,7 @@ from utils import (
     keywords,
 )
 
-from diagnostical import Span, Diagnostics
+from diagnostical import Span, Diagnostic
 
 
 class Token:
@@ -38,7 +38,7 @@ class Token:
         self.type = ty
         self.value = val
         self.typer = typ
-        self.pos = pos
+        self.span = pos
 
     def __repr__(self):
         if self.type == T_LITERAL:
@@ -169,7 +169,7 @@ class Lexer:
                 self.ln += 1
                 self.span_cur = 0
             else:
-                self.diagctx.emit(Diagnostics(
+                self.diagctx.emit(Diagnostic(
                     f"unknown symbol '{self.cur}' is used",
                     "L0638",
                     Span(
@@ -227,7 +227,7 @@ class Lexer:
         if eqs == '=>':
             return Token(T_ARROW, pos)
 
-        self.diagctx.emit(Diagnostics(
+        self.diagctx.emit(Diagnostic(
             f"unknown symbol '{eqs}' is used",
             "L0647",
             pos,
@@ -254,7 +254,7 @@ class Lexer:
         pos = Span(start_pos, (self.ln, self.span_cur+1))
 
         if have_error:
-            self.diagctx.emit(Diagnostics(
+            self.diagctx.emit(Diagnostic(
                 f"invalid number {num_str} with many dots",
                 "L0650",
                 pos,
@@ -296,9 +296,8 @@ class Lexer:
                 string += res
                 self.next_chr()
 
-
         if self.cur is None:
-            self.diagctx.emit(Diagnostics(
+            self.diagctx.emit(Diagnostic(
                 "we do not like to end a string without a pairing \"",
                 "L0487",
                 Span(start_pos, (self.ln, self.span_cur+1))
@@ -337,7 +336,7 @@ class Lexer:
         # else we have the escape and we don't have to advance
 
         if self.cur != "\'":
-            self.diagctx.emit(Diagnostics(
+            self.diagctx.emit(Diagnostic(
                 "we expected a single quite to end this character",
                 "L0304",
                 Span(start_pos, (self.ln, self.span_cur)),
@@ -354,8 +353,8 @@ class Lexer:
                 res,
                 "char"
             )
-        else:
-            return T_POISON
+
+        return T_POISON
 
     def makeEscapeSequence(self) -> str | None:
 
@@ -381,7 +380,7 @@ class Lexer:
                 result = '\\'
 
             else:
-                self.diagctx.emit(Diagnostics(
+                self.diagctx.emit(Diagnostic(
                     f"invalid escape sequence '\\{self.cur}' is used",
                     "L0663",
                     Span(start_pos, (self.ln, self.span_cur+1)),

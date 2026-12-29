@@ -1,0 +1,166 @@
+"""parses the tokens"""
+
+from utils import (
+    T_EOF,
+    T_EOS,
+    T_LITERAL,
+    T_ADD,
+    T_SUB,
+    T_POISON,
+    Container,
+)
+from diagnostical import Diagnostic, DiagContext, Span
+from nodes import (
+    ConstantNode,
+    BinOpNode,
+)
+from lexical import Token
+
+
+class Parser:
+    """this class parses the given tokens and makes a tree from it"""
+
+    def __init__(self, diagctx: DiagContext):
+        self.cur_tok: Token = None
+        self.cur_pos: int = -1
+        self.tokens: list[Token] = []
+        self.diagctx = diagctx
+        self.eoe = [T_EOS]
+        self.start_pos: Span = None
+
+    def next_tok(self) -> bool:
+        "advances the token counter and current token"
+
+        self.cur_pos += 1
+        if len(self.tokens) > self.cur_pos:
+            self.cur_tok = self.tokens[self.cur_pos]
+            return False
+
+        self.cur_tok = T_EOF
+        return True
+
+    def load(self, tokens) -> bool:
+        "loads the tokens inside"
+
+        self.cur_pos = -1
+        self.cur_tok = None
+        self.tokens = tokens
+        return self.next_tok()
+
+    def is_end(self) -> bool:
+        return self.cur_tok == T_EOF
+
+    def expr(self, min_bp=0):
+        "parses and expression"
+
+        left = self.factor()
+        if left == T_POISON:
+            return T_POISON
+
+        if self.next_tok():
+            return left
+
+        while self.cur_tok not in Container(*self.eoe):
+            op = self.cur_tok
+
+            lbp, rbp = self.get_infix(op)
+            if lbp == rbp:
+                return T_POISON
+
+            if min_bp > lbp:
+                break
+
+            if self.next_tok():
+                self.diagctx.emit(Diagnostic(
+                    "expected an operand on the right",
+                    "P0306",
+                    left.span + op.span
+                ))
+                return T_POISON
+
+            right = self.expr(rbp)
+
+            # now deciding which to move
+            if lbp == 5:
+                left = BinOpNode(op, left, right, left.span + right.span)
+
+        return left
+
+    def factor(self, min_bp=0):
+        "parses a factor"
+
+        tok = self.cur_tok
+        # the base case
+        if tok == T_LITERAL and tok.typer in ("int", "char", "float", "string"):
+            return ConstantNode(tok.value, tok.span, tok.typer)
+
+        self.diagctx.emit(Diagnostic(
+            "invalid prefix or postfix",
+            "P0304",
+            self.cur_tok.span
+        ))
+        return T_POISON
+
+    def get_infix(self, op):
+        "returns the binding power of an operator"
+
+        if op.type in (T_ADD, T_SUB):
+            return 5, 6
+
+        self.diagctx.emit(Diagnostic(
+            "unknown infix operator",
+            "P0302",
+            op.span
+        ))
+        return 0, 0
+
+    def expect(self, *v, isType=True) -> Diagnostic | None:
+
+        if self.cur_tok == T_EOF:
+            return Diagnostic(
+                f"expected one of this {set(v)} but got at the end",
+                "P0278",
+                self.start_pos
+            )
+
+        if isType:
+            if self.cur_tok.type not in v:
+                return Diagnostic(
+                    "expected the type of it as one of this:"
+                    f"{set(v)}, but got {self.cur_tok.type}",
+                    "P0207",
+                    self.cur_tok.pos,
+                    smsg="replace it"
+                )
+        else:
+            if self.cur_tok.value not in v:
+                return Diagnostic(
+                    f"expected the value of it as one of this:"
+                    f"{set(v)}, but got {self.cur_tok.value}",
+                    "P0208",
+                    self.cur_tok.pos,
+                    smsg="replace it"
+                )
+
+        return None
+
+    def parse(self):
+        "routes everything to it appropriate function"
+        if self.cur_tok == T_EOF:
+            return T_POISON
+
+        self.start_pos = self.cur_tok.span
+        # choose the routes
+
+        # else just the expression with eos
+        result = self.expr()
+        if result == T_POISON:
+            return T_POISON
+
+        if err := self.expect(T_EOS):
+            self.diagctx.emit(err)
+            return T_POISON
+        # consume the eos
+        self.next_tok()
+
+        return result

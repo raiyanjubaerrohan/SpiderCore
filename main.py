@@ -1,38 +1,41 @@
-import argparse, sys, os
+"""this is the driver of the compiler"""
 
+import argparse
+import sys
+import os
 from lexical import Lexer
-#from parserize import Parser
-#from symantics import Symanticizer
-from utils import Context, CodegenError, T_POISON
-#from resolvistics import Resolver
+from parserize import Parser
+# from symantics import Symanticizer
+from utils import Context, T_POISON
+# from resolvistics import Resolver
 from diagnostical import DiagContext, Span
 from llvmlite import ir
 from nodes import IntType, PointerType
 
 # parsing the arguments
-argParser = argparse.ArgumentParser(prog="spiders")
+arg_parser = argparse.ArgumentParser(prog="spiders")
 
-argParser.add_argument(
+arg_parser.add_argument(
     "input_file", nargs="?",
     help="the source file name")
 
-argParser.add_argument(
+arg_parser.add_argument(
     "-o", "--output", nargs=1, default=["tester.ll"],
     help="output file name (default tester.ll)")
 
-argParser.add_argument(
+arg_parser.add_argument(
     "-p", "--print-llvm",
     action="store_true", help="prints the LLVM IR")
 
-argParser.add_argument(
+arg_parser.add_argument(
     "-d", "--debug", action="store_true",
     help="enables debug mode")
 
-argParser.add_argument(
+arg_parser.add_argument(
     "-t", "--target", nargs=1, default=["aarch64-unknown-linux-android24"],
     help="optional custom target triple")
 
-args = argParser.parse_args()
+args = arg_parser.parse_args()
 
 if args.input_file and os.path.exists(args.input_file):
     f = open(args.input_file, mode="rt", encoding="utf-8")
@@ -59,7 +62,7 @@ mainfunc = ir.Function(
 )
 
 # printf function (build-in)
-printFunc = ir.Function(
+printfunc = ir.Function(
     module,
     ir.FunctionType(
         ir.IntType(32),
@@ -78,7 +81,7 @@ diagctx = DiagContext(content)
 
 ctx.add_func_entry(
     name="print",
-    ptr=printFunc,
+    ptr=printfunc,
     ret_type=IntType(32, Span()),
     params_type=[
         PointerType(IntType(8, Span()), Span()),
@@ -88,12 +91,13 @@ ctx.add_func_entry(
 
 # init custom modules
 lexer = Lexer(content, diagctx)
-#parser = Parser(diagctx)
-#simanticizer = Symanticizer(diagctx)
-#resolver = Resolver(diagctx)
+parser = Parser(diagctx)
+# simanticizer = Symanticizer(diagctx)
+# resolver = Resolver(diagctx)
 
 # debug just the moment before
-if args.debug: breakpoint()
+if args.debug:
+    breakpoint()
 
 # running lexer becuse lexer can tokenize an entire file
 tokens = lexer.lex()
@@ -102,8 +106,7 @@ if tokens == T_POISON:
     sys.exit(1)
 
 print(tokens)
-sys.exit(0)
-"""
+
 if parser.load(tokens):
     print("the given file is empty")
     sys.exit(0)
@@ -112,9 +115,11 @@ if parser.load(tokens):
 while True:
     # parse
     raw_ast = parser.parse()
-    if raw_ast == "theend": break
     print(raw_ast, '\n\n')
 
+    if raw_ast == T_POISON or parser.is_end():
+        break
+"""
     # resolve
     resolver.load(raw_ast, ctx)
     sym_ast = resolver.resolve()
@@ -131,11 +136,13 @@ while True:
     try: ctx = complete_ast.codegen(ctx)
     except CodegenError as ce:
         print(f"codegen error: {ce}")
+"""
 
 if diagctx.has_error():
     diagctx.render()
     sys.exit(1)
 
+"""
 # manual thing for testing
 # will be automated soon...
 ctx.builder.ret(ir.Constant(ir.IntType(32), 0))
