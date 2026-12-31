@@ -89,55 +89,28 @@ ctx.add_func_entry(
     var_arg=True
 )
 
-# init custom modules
-lexer = Lexer(content, diagctx)
-parser = Parser(diagctx)
-# simanticizer = Symanticizer(diagctx)
-# resolver = Resolver(diagctx)
-
-# debug just the moment before
+# the debug point
 if args.debug:
     breakpoint()
 
-# running lexer becuse lexer can tokenize an entire file
+# lexer
+lexer = Lexer(content, diagctx)
 tokens = lexer.lex()
+print(tokens, '\n'*2)
 if tokens == T_POISON:
     diagctx.render()
     sys.exit(1)
 
-print(tokens)
+# parser
+parser = Parser(diagctx, tokens)
+raw_ast = parser.parse()
+print(raw_ast, '\n'*2)
+if raw_ast == T_POISON:
+    diagctx.render()
+    sys.exit(1)
 
-if parser.load(tokens):
-    print("the given file is empty")
-    sys.exit(0)
 
-# the loop (temporary)
-while True:
-    # parse
-    raw_ast = parser.parse()
-    print(raw_ast, '\n\n')
-
-    if raw_ast == T_POISON or parser.is_end():
-        break
-"""
-    # resolve
-    resolver.load(raw_ast, ctx)
-    sym_ast = resolver.resolve()
-    print(sym_ast, '\n\n')
-
-    # simanticize
-    simanticizer.load(sym_ast)
-    complete_ast = simanticizer.simanticize()
-    print(complete_ast, '\n\n')
-
-    if diagctx.has_error() or complete_ast == T_POISON:
-        break
-
-    try: ctx = complete_ast.codegen(ctx)
-    except CodegenError as ce:
-        print(f"codegen error: {ce}")
-"""
-
+# final error check
 if diagctx.has_error():
     diagctx.render()
     sys.exit(1)

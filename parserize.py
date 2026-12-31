@@ -6,6 +6,9 @@ from utils import (
     T_LITERAL,
     T_ADD,
     T_SUB,
+    T_MOD,
+    T_MUL,
+    T_DIV,
     T_POISON,
     Container,
 )
@@ -20,13 +23,16 @@ from lexical import Token
 class Parser:
     """this class parses the given tokens and makes a tree from it"""
 
-    def __init__(self, diagctx: DiagContext):
+    def __init__(self, diagctx: DiagContext, tokens: list[Token]):
         self.cur_tok: Token = None
         self.cur_pos: int = -1
-        self.tokens: list[Token] = []
+        self.tokens: list[Token] = tokens
         self.diagctx = diagctx
         self.eoe = [T_EOS]
         self.start_pos: Span = None
+
+        # we have to advance first
+        self.next_tok()
 
     def next_tok(self) -> bool:
         "advances the token counter and current token"
@@ -38,17 +44,6 @@ class Parser:
 
         self.cur_tok = T_EOF
         return True
-
-    def load(self, tokens) -> bool:
-        "loads the tokens inside"
-
-        self.cur_pos = -1
-        self.cur_tok = None
-        self.tokens = tokens
-        return self.next_tok()
-
-    def is_end(self) -> bool:
-        return self.cur_tok == T_EOF
 
     def expr(self, min_bp=0):
         "parses and expression"
@@ -65,6 +60,7 @@ class Parser:
 
             lbp, rbp = self.get_infix(op)
             if lbp == rbp:
+                self.sync()
                 return T_POISON
 
             if min_bp > lbp:
@@ -76,12 +72,13 @@ class Parser:
                     "P0306",
                     left.span + op.span
                 ))
+                self.sync()
                 return T_POISON
 
             right = self.expr(rbp)
 
             # now deciding which to move
-            if lbp == 5:
+            if lbp in (5, 7):
                 left = BinOpNode(op, left, right, left.span + right.span)
 
         return left
@@ -99,6 +96,7 @@ class Parser:
             "P0304",
             self.cur_tok.span
         ))
+        self.sync()
         return T_POISON
 
     def get_infix(self, op):
@@ -106,6 +104,9 @@ class Parser:
 
         if op.type in (T_ADD, T_SUB):
             return 5, 6
+
+        if op.type in (T_MUL, T_DIV, T_MOD):
+            return 7, 8
 
         self.diagctx.emit(Diagnostic(
             "unknown infix operator",
@@ -144,11 +145,7 @@ class Parser:
 
         return None
 
-    def parse(self):
-        "routes everything to it appropriate function"
-        if self.cur_tok == T_EOF:
-            return T_POISON
-
+    def route(self):
         self.start_pos = self.cur_tok.span
         # choose the routes
 
@@ -160,7 +157,26 @@ class Parser:
         if err := self.expect(T_EOS):
             self.diagctx.emit(err)
             return T_POISON
+
         # consume the eos
         self.next_tok()
 
         return result
+
+    def sync(self):
+        # we will advance the token up to end or
+        # a starting token or an ending token
+        while self.cur_tok not in self.eoe or self.cur_tok != T_EOF:
+            # we will check the other conditions here
+            self.next_tok()
+
+    def parse(self):
+        "routes everything to it appropriate function"
+
+        ast = []
+
+        while self.cur_tok != T_EOF:
+            result = self.route()
+            ast.append(result)
+
+        return ast if ast != [] else T_POISON
