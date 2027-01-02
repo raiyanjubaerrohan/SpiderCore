@@ -9,6 +9,14 @@ from utils import (
     T_MOD,
     T_MUL,
     T_DIV,
+
+    T_LPAN1,
+    T_LPAN2,
+    T_LPAN3,
+    T_RPAN1,
+    T_RPAN2,
+    T_RPAN3,
+
     T_POISON,
     Container,
 )
@@ -46,17 +54,26 @@ class Parser:
         return True
 
     def expr(self, min_bp=0):
-        "parses and expression"
+        """parses and expression.
+        never advances the token ahead from the end(eoe)"""
 
         left = self.factor()
         if left == T_POISON:
             return T_POISON
 
-        if self.next_tok():
-            return left
+        if self.cur_tok == T_EOF:
+            self.diagctx.emit(Diagnostic(
+                f"expected one of {set(self.eoe)} but got to the end",
+                "P0207",
+                left.span
+            ))
+            return T_POISON
 
         while self.cur_tok not in Container(*self.eoe):
             op = self.cur_tok
+
+            if op == T_RPAN1:
+                return left
 
             lbp, rbp = self.get_infix(op)
             if lbp == rbp:
@@ -83,13 +100,42 @@ class Parser:
 
         return left
 
+    def parse_lpan1(self):
+        last_pos = self.cur_tok.span
+        if self.next_tok():
+            self.diagctx.emit(Diagnostic(
+                "expected an expression after '(' but got to the end",
+                "P0308",
+                self.start_pos + last_pos
+            ))
+            # we don't have to sync
+            return T_POISON
+
+        result = self.expr()
+        if result == T_POISON:
+            return T_POISON
+
+        if err := self.expect(T_RPAN1):
+            self.diagctx.emit(err)
+            self.sync()
+            return T_POISON
+
+        self.next_tok()  # consume ')'
+        return result
+
     def factor(self, min_bp=0):
-        "parses a factor"
+        "parses a factor. It will always advance on token ahead."
 
         tok = self.cur_tok
+
+        if tok == T_LPAN1:
+            return self.parse_lpan1()
+
         # the base case
         if tok == T_LITERAL and tok.typer in ("int", "char", "float", "string"):
-            return ConstantNode(tok.value, tok.span, tok.typer)
+            const = ConstantNode(tok.value, tok.span, tok.typer)
+            self.next_tok()
+            return const
 
         self.diagctx.emit(Diagnostic(
             "invalid prefix or postfix",
@@ -166,7 +212,7 @@ class Parser:
     def sync(self):
         # we will advance the token up to end or
         # a starting token or an ending token
-        while self.cur_tok not in self.eoe or self.cur_tok != T_EOF:
+        while (self.cur_tok not in self.eoe) or (self.cur_tok != T_EOF):
             # we will check the other conditions here
             self.next_tok()
 
